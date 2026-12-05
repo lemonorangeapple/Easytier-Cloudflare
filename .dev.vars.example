@@ -1,0 +1,6 @@
+# Copy to .dev.vars for `npm run dev`
+NETWORK_NAME=my-network
+# NETWORK_SECRET=change-me
+# STATUS_TOKEN=change-me
+# FORWARD_DATA=true
+# DATA_BYTES_PER_SECOND=1048576

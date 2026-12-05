@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EasyTier Relay</title>
+<style>
+  body { font: 16px/1.6 system-ui, sans-serif; max-width: 42rem; margin: 3rem auto; padding: 0 1rem; color: #222; }
+  code, pre { font-family: ui-monospace, monospace; background: #f3f3f3; border-radius: 4px; }
+  pre { padding: .75rem 1rem; overflow-x: auto; }
+  .muted { color: #666; }
+</style>
+</head>
+<body>
+<h1>EasyTier Relay</h1>
+<p>这是一个只做控制面的 EasyTier 中继：帮助节点互相发现、协调打洞，<strong>不转发用户流量</strong>。</p>
+<p>状态：<span id="status" class="muted">检查中…</span></p>
+<h2>连接</h2>
+<pre id="cmd">easytier-core --network-name &lt;网络名&gt; --network-secret &lt;密钥&gt; -p wss://<span id="host"></span>/</pre>
+<p class="muted">如果中继配置了 WS_PATH，请把末尾的 <code>/</code> 换成对应路径。</p>
+<script>
+  document.getElementById("host").textContent = location.host;
+  fetch("/health").then((r) => r.json()).then((h) => {
+    document.getElementById("status").textContent =
+      h.ok ? `运行中 · 网络 ${h.network} · ${h.connections} 个连接` : "不可用";
+  }).catch(() => { document.getElementById("status").textContent = "不可用"; });
+</script>
+</body>
+</html>
