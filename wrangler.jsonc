@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "easytier-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "vars": {
+    // The single EasyTier network served by this relay (`--network-name`).
+    "NETWORK_NAME": "my-network",
+    // Optional. Only peers presenting this secret digest are admitted.
+    // Generate it locally with: npm run digest -- <network-name> <network-secret>
+    "NETWORK_SECRET_DIGEST": "",
+    // Optional. Hostname shown to peers.
+    "RELAY_HOSTNAME": "",
+    "MAX_CONNECTIONS": "64",
+    "CONTROL_BYTES_PER_SECOND": "65536",
+    // Optional. Restrict WebSocket upgrades to this path, e.g. "/et".
+    "WS_PATH": ""
+    // STATUS_TOKEN: set with `npx wrangler secret put STATUS_TOKEN` to enable GET /status.
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "RELAY", "class_name": "EasyTierRelay" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["EasyTierRelay"] }],
+  "observability": { "enabled": true }
+}

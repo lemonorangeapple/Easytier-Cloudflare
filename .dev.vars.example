@@ -1,0 +1,4 @@
+# Copy to .dev.vars for `npm run dev`
+NETWORK_NAME=my-network
+# NETWORK_SECRET=change-me
+# STATUS_TOKEN=change-me
