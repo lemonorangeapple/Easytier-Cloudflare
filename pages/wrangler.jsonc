@@ -1,0 +1,16 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  // Cloudflare Pages project. It cannot host the Durable Object itself, so it
+  // binds to the EasyTierRelay class of the `easytier-relay` Worker (deploy
+  // that first with `npm run deploy` from the repository root).
+  "name": "easytier-relay-pages",
+  "pages_build_output_dir": "./public",
+  "compatibility_date": "2026-11-01",
+  "vars": {
+    // Optional. Restrict WebSocket upgrades to this path, e.g. "/et".
+    "WS_PATH": ""
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "RELAY", "class_name": "EasyTierRelay", "script_name": "easytier-relay" }]
+  }
+}

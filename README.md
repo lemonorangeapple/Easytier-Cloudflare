@@ -70,6 +70,22 @@ npm run deploy
 
 `*.workers.dev` 在中国大陆基本无法访问，建议在 Cloudflare 控制台给 Worker 绑定自己的域名（Custom Domain）。
 
+### 用 Cloudflare Pages 接入（可选）
+
+Pages 不能自己定义 Durable Object，所以**上面的 Worker 仍然要部署**，它负责承载中继。Pages 项目（`pages/` 目录）只是一个入口：
+- `pages/functions/[[path]].ts` 把 WebSocket 升级、`/health`、`/status` 交给 Worker 里的 Durable Object（通过 `script_name` 绑定）；
+- 其他请求返回 `pages/public/` 里的说明页。
+
+```sh
+npm run deploy          # 1. 先部署 Worker（中继本体，变量都配在这里）
+npm run pages:deploy    # 2. 再部署 Pages 项目；第一次运行会提示创建项目 easytier-relay-pages
+```
+
+- 网络名、密钥摘要、`STATUS_TOKEN` 等变量都配在 **Worker** 上（`wrangler.jsonc` / `wrangler secret put`）。Pages 上只有 `WS_PATH`，在 `pages/wrangler.jsonc` 里设置。
+- 如果改了 Worker 的名字，要同步修改 `pages/wrangler.jsonc` 里的 `script_name`。
+- `*.pages.dev` 在中国大陆同样可能无法访问，建议给 Pages 项目绑定自定义域名。之后客户端用 `-p wss://<Pages 域名>/` 连接。
+- 两种入口连的是同一个 Durable Object，可以同时使用。
+
 ## 客户端使用
 
 ```sh
@@ -95,12 +111,15 @@ curl -H "Authorization: Bearer $STATUS_TOKEN" https://relay.example.com/status
 ```
 src/
   index.ts        Worker 入口 + Durable Object（WebSocket Hibernation API、alarm 定时器、身份持久化）
+  entry.ts        Worker 与 Pages Function 共用的请求路由
   relay.ts        与传输层无关的中继核心：握手、Ping、RPC 分发、控制包转发、丢弃数据包
   route.ts        OSPF 路由同步状态机（会话、版本号、initiator 选举、过期清理、可达性/下一跳）
   rpc.ts          RPC 分片与合并
   packet.ts       16 字节 PeerManagerHeader
   digest.ts       网络密钥摘要（SipHash-1-3，与 Rust DefaultHasher 一致）
   proto/          最小 protobuf 编解码
+pages/            Cloudflare Pages 入口（Function + 静态说明页）
+scripts/          密钥摘要工具、本地 Pages 开发启动脚本
 test/             单元测试 + 模拟客户端集成测试 + 可选的真实 WebSocket 端到端测试
 ```
 
@@ -114,6 +133,9 @@ test/             单元测试 + 模拟客户端集成测试 + 可选的真实 W
 npm test              # 单元测试 + 模拟客户端集成测试
 npm run typecheck
 cp .dev.vars.example .dev.vars && npm run dev    # 本地 workerd 运行时
+
+# 本地调试 Pages 入口：先在另一个终端运行 npm run dev，再运行
+npm run pages:dev     # 监听 8788，请求转发到 8787 上的 Worker
 
 # 对本地或线上中继跑端到端测试（真实 WebSocket）
 RELAY_URL=ws://127.0.0.1:8787/ RELAY_NETWORK=my-network RELAY_SECRET=xxx npx vitest run test/e2e.test.ts

@@ -9,6 +9,7 @@
 import { DurableObject } from "cloudflare:workers";
 
 import { relayConfigFromEnv, type RelayEnv } from "./config.js";
+import { routeToRelay } from "./entry.js";
 import { CLOSE_FULL, RelayCore, type Connection } from "./relay.js";
 import type { RouteIdentity } from "./route.js";
 
@@ -16,7 +17,6 @@ export interface Env extends RelayEnv {
   RELAY: DurableObjectNamespace<EasyTierRelay>;
 }
 
-const OBJECT_NAME = "relay";
 const TICK_INTERVAL_MS = 5_000;
 const IDENTITY_KEY = "identity.v1";
 const RELAY_VERSION = "2.7.1-cloudflare-relay";
@@ -102,7 +102,12 @@ export class EasyTierRelay extends DurableObject<Env> {
   }
 
   override async fetch(request: Request): Promise<Response> {
-    const core = this.getCore();
+    let core: RelayCore;
+    try {
+      core = this.getCore();
+    } catch (e) {
+      return new Response(`relay misconfigured: ${(e as Error).message}\n`, { status: 500 });
+    }
     const url = new URL(request.url);
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       if (url.pathname === "/health") {
@@ -185,19 +190,6 @@ export class EasyTierRelay extends DurableObject<Env> {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
-    const isUpgrade = request.headers.get("Upgrade")?.toLowerCase() === "websocket";
-    if (isUpgrade) {
-      const path = env.WS_PATH?.trim();
-      if (path && url.pathname !== path) return new Response("Not found", { status: 404 });
-    } else if (url.pathname !== "/health" && url.pathname !== "/status") {
-      return new Response("EasyTier relay (WebSocket only)\n", { status: 404 });
-    }
-    try {
-      relayConfigFromEnv(env);
-    } catch (e) {
-      return new Response(`relay misconfigured: ${(e as Error).message}\n`, { status: 500 });
-    }
-    return env.RELAY.getByName(OBJECT_NAME).fetch(request);
+    return (await routeToRelay(request, env)) ?? new Response("EasyTier relay (WebSocket only)\n", { status: 404 });
   },
 } satisfies ExportedHandler<Env>;

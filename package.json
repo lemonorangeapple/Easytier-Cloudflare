@@ -8,6 +8,8 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
+    "pages:dev": "node scripts/pages-dev.mjs",
+    "pages:deploy": "cd pages && wrangler pages deploy",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "digest": "node scripts/digest.mjs"
