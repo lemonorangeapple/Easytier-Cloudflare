@@ -10,7 +10,10 @@
 //   * OspfRouteRpc.SyncRouteInfo, so peers learn about each other;
 //   * forwarding of control packets (RPC, hole-punch signalling, relay
 //     handshakes) between peers;
-//   * dropping every data packet: user traffic must go peer-to-peer.
+//   * dropping every data packet, so user traffic must go peer-to-peer,
+//     unless `forwardData` is enabled: then data packets are forwarded too
+//     (with their own per-connection rate limit) and the relay stops
+//     advertising avoid_relay_data.
 
 import {
   buildPacket,
@@ -58,6 +61,10 @@ export interface RelayConfig {
   maxConnections: number;
   /** Per-connection budget for forwarded control packets (bytes per second). */
   controlBytesPerSecond: number;
+  /** Forward user data packets between peers (default false: drop them). */
+  forwardData?: boolean;
+  /** Per-connection budget for forwarded data packets (bytes per second); 0 = unlimited. */
+  dataBytesPerSecond?: number;
 }
 
 export interface Connection {
@@ -71,9 +78,32 @@ interface ConnState {
   peerId: number | undefined;
   openedAt: number;
   lastRecv: number;
-  tokens: number;
-  lastRefill: number;
+  control: TokenBucket;
+  data: TokenBucket;
   remoteAddr?: string;
+}
+
+/** Token bucket holding up to two seconds of budget; a rate of 0 means unlimited. */
+class TokenBucket {
+  private tokens: number;
+  private last: number;
+
+  constructor(
+    private readonly rate: number,
+    now: number,
+  ) {
+    this.tokens = rate * 2;
+    this.last = now;
+  }
+
+  take(bytes: number, now: number): boolean {
+    if (this.rate === 0) return true;
+    this.tokens = Math.min(this.rate * 2, this.tokens + ((now - this.last) / 1000) * this.rate);
+    this.last = now;
+    if (this.tokens < bytes) return false;
+    this.tokens -= bytes;
+    return true;
+  }
 }
 
 interface InflightRpc {
@@ -85,6 +115,8 @@ interface InflightRpc {
 export interface RelayStats {
   forwardedControlPackets: number;
   forwardedControlBytes: number;
+  forwardedDataPackets: number;
+  forwardedDataBytes: number;
   droppedDataPackets: number;
   droppedDataBytes: number;
   droppedRateLimited: number;
@@ -99,6 +131,8 @@ export class RelayCore {
   readonly stats: RelayStats = {
     forwardedControlPackets: 0,
     forwardedControlBytes: 0,
+    forwardedDataPackets: 0,
+    forwardedDataBytes: 0,
     droppedDataPackets: 0,
     droppedDataBytes: 0,
     droppedRateLimited: 0,
@@ -111,7 +145,7 @@ export class RelayCore {
     private readonly now: () => number = Date.now,
     private readonly log: (event: string, data?: Record<string, unknown>) => void = () => {},
   ) {
-    this.route = new RouteState(identity, { callSyncRouteInfo: (d, r, done) => this.callSyncRouteInfo(d, r, done) }, now);
+    this.route = new RouteState({ ...identity, avoidRelayData: !config.forwardData }, { callSyncRouteInfo: (d, r, done) => this.callSyncRouteInfo(d, r, done) }, now);
   }
 
   get myPeerId(): number {
@@ -136,8 +170,8 @@ export class RelayCore {
       peerId: undefined,
       openedAt: t,
       lastRecv: t,
-      tokens: this.config.controlBytesPerSecond * 2,
-      lastRefill: t,
+      control: new TokenBucket(this.config.controlBytesPerSecond, t),
+      data: new TokenBucket(this.config.dataBytesPerSecond ?? 0, t),
       remoteAddr,
     });
   }
@@ -257,17 +291,18 @@ export class RelayCore {
   }
 
   private forward(src: ConnState, packetType: number, toPeerId: number, data: Uint8Array): void {
-    if (isDataPacketType(packetType)) {
+    const isData = isDataPacketType(packetType);
+    if (isData && (!this.config.forwardData || packetType === PacketType.ForeignNetworkPacket)) {
       this.stats.droppedDataPackets++;
       this.stats.droppedDataBytes += data.length;
       return;
     }
-    // Token bucket per source connection.
-    const t = this.now();
-    const rate = this.config.controlBytesPerSecond;
-    src.tokens = Math.min(rate * 2, src.tokens + ((t - src.lastRefill) / 1000) * rate);
-    src.lastRefill = t;
-    if (src.tokens < data.length) {
+    if (this.route.nextHop(toPeerId) === undefined) {
+      this.stats.droppedNoRoute++;
+      return;
+    }
+    // Token bucket per source connection, separate for control and data.
+    if (!(isData ? src.data : src.control).take(data.length, this.now())) {
       this.stats.droppedRateLimited++;
       return;
     }
@@ -275,9 +310,13 @@ export class RelayCore {
       this.stats.droppedNoRoute++;
       return;
     }
-    src.tokens -= data.length;
-    this.stats.forwardedControlPackets++;
-    this.stats.forwardedControlBytes += data.length;
+    if (isData) {
+      this.stats.forwardedDataPackets++;
+      this.stats.forwardedDataBytes += data.length;
+    } else {
+      this.stats.forwardedControlPackets++;
+      this.stats.forwardedControlBytes += data.length;
+    }
   }
 
   private handleHandshake(st: ConnState, packetType: number, payload: Uint8Array): void {
@@ -450,6 +489,7 @@ export class RelayCore {
     return {
       network: this.config.networkName,
       relayPeerId: this.myPeerId,
+      forwardData: !!this.config.forwardData,
       connections: this.conns.size,
       peers: this.route.knownPeers(),
       sessions: this.route.debugSessions(),

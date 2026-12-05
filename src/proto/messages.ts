@@ -312,6 +312,8 @@ export interface SelfRoutePeerInfo {
   peerRouteId: bigint;
   /** Unix time in milliseconds. */
   lastUpdateMs: number;
+  /** Ask peers not to route user traffic through us (default true). */
+  avoidRelayData?: boolean;
 }
 
 export function encodeTimestamp(ms: number): Uint8Array {
@@ -320,7 +322,7 @@ export function encodeTimestamp(ms: number): Uint8Array {
   return new Writer().int64(1, seconds).int32(2, nanos).finish();
 }
 
-/** RoutePeerInfo advertised by the relay itself (a public server that avoids relaying data). */
+/** RoutePeerInfo advertised by the relay itself (a public server, by default one that avoids relaying data). */
 export function encodeSelfRoutePeerInfo(info: SelfRoutePeerInfo): Uint8Array {
   const uuid = new Writer()
     .uint32(1, info.instId[0])
@@ -330,7 +332,7 @@ export function encodeSelfRoutePeerInfo(info: SelfRoutePeerInfo): Uint8Array {
     .finish();
   const featureFlag = new Writer()
     .bool(1, true) // is_public_server
-    .bool(2, true) // avoid_relay_data
+    .bool(2, info.avoidRelayData ?? true) // avoid_relay_data
     .bool(5, true) // support_conn_list_sync
     .finish();
   return new Writer()

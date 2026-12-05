@@ -88,8 +88,9 @@ export function setPacketType(buf: Uint8Array, packetType: number): void {
 }
 
 /**
- * Packet types that carry user traffic. The relay never forwards these:
- * peers must reach each other directly (P2P).
+ * Packet types that carry user traffic. The relay drops these unless data
+ * forwarding is enabled (ForeignNetworkPacket is always dropped: it only
+ * travels between public servers serving several networks).
  * Mirrors traffic_kind() / is_relay_data_packet_type() in easytier-core.
  */
 export function isDataPacketType(t: number): boolean {

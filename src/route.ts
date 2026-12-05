@@ -51,6 +51,8 @@ export interface RouteIdentity {
   hostname: string;
   networkName: string;
   easytierVersion: string;
+  /** Advertise avoid_relay_data so peers do not route user traffic through us (default true). */
+  avoidRelayData?: boolean;
 }
 
 export type SyncResult =
@@ -210,6 +212,7 @@ export class RouteState {
       easytierVersion: this.id.easytierVersion,
       peerRouteId: this.id.peerRouteId,
       lastUpdateMs: this.selfLastUpdate,
+      avoidRelayData: this.id.avoidRelayData,
     });
   }
 

@@ -13,6 +13,11 @@
     "RELAY_HOSTNAME": "",
     "MAX_CONNECTIONS": "64",
     "CONTROL_BYTES_PER_SECOND": "65536",
+    // "true": forward user traffic between peers whose P2P connection fails.
+    // Off by default; read the README (Cloudflare terms, cost) before enabling.
+    "FORWARD_DATA": "false",
+    // Per-connection limit for forwarded user traffic; "0" = unlimited.
+    "DATA_BYTES_PER_SECOND": "1048576",
     // Optional. Restrict WebSocket upgrades to this path, e.g. "/et".
     "WS_PATH": ""
     // STATUS_TOKEN: set with `npx wrangler secret put STATUS_TOKEN` to enable GET /status.

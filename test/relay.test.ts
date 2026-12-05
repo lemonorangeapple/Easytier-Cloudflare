@@ -21,6 +21,7 @@ import {
   type SyncRouteInfoResponse,
 } from "../src/proto/messages.js";
 import { Writer } from "../src/proto/wire.js";
+import { relayConfigFromEnv } from "../src/config.js";
 import { CLOSE_POLICY, RelayCore, type Connection, type RelayConfig } from "../src/relay.js";
 import { buildRpcPackets, ospfDescriptor, RpcMerger } from "../src/rpc.js";
 
@@ -423,5 +424,76 @@ describe("route sync and forwarding", () => {
     settle(clock, core2, [a2, b2]);
     expect(a2.learnedInfos.has(22)).toBe(true);
     expect(b2.learnedInfos.has(11)).toBe(true);
+  });
+});
+
+describe("data forwarding (FORWARD_DATA)", () => {
+  let clock: Clock;
+
+  function setup(overrides: Partial<RelayConfig>) {
+    clock = new Clock();
+    const core = makeCore(clock, { forwardData: true, ...overrides });
+    const a = new FakePeer(core, 11);
+    const b = new FakePeer(core, 22);
+    a.handshake();
+    b.handshake();
+    a.syncToRelay();
+    b.syncToRelay();
+    settle(clock, core, [a, b]);
+    return { core, a, b };
+  }
+
+  it("advertises that peers may relay data through it", () => {
+    const { a } = setup({});
+    const relayInfo = decodeRoutePeerInfoSummary(a.learnedInfos.get(RELAY_ID)!);
+    expect(relayInfo.featureFlag).toMatchObject({ isPublicServer: true, avoidRelayData: false });
+  });
+
+  it("forwards user traffic but never foreign-network packets", () => {
+    const { core, a, b } = setup({ dataBytesPerSecond: 0 });
+    const sent = [PacketType.Data, PacketType.KcpSrc, PacketType.QuicDst, PacketType.DataWithKcpSrcModified].map((t) =>
+      buildPacket(11, 22, t, new Uint8Array(1200)),
+    );
+    for (const p of sent) a.send(p);
+    a.send(buildPacket(11, 22, PacketType.ForeignNetworkPacket, new Uint8Array(1200)));
+    b.process();
+    expect(b.forwarded.map(toHex)).toEqual(sent.map(toHex));
+    expect(core.stats).toMatchObject({ forwardedDataPackets: 4, droppedDataPackets: 1, forwardedControlPackets: 0 });
+  });
+
+  it("drops data for unknown peers", () => {
+    const { core, a } = setup({});
+    a.send(buildPacket(11, 99, PacketType.Data, new Uint8Array(100)));
+    expect(core.stats).toMatchObject({ forwardedDataPackets: 0, droppedNoRoute: 1 });
+  });
+
+  it("rate-limits data separately from control traffic", () => {
+    const { core, a, b } = setup({ dataBytesPerSecond: 16 * 1024 });
+    for (let i = 0; i < 100; i++) a.send(buildPacket(11, 22, PacketType.Data, new Uint8Array(1200)));
+    expect(core.stats.droppedRateLimited).toBeGreaterThan(0);
+    expect(core.stats.forwardedDataBytes).toBeLessThanOrEqual(2 * 16 * 1024);
+    // Control traffic still has its own budget.
+    const rpc = buildPacket(11, 22, PacketType.RpcReq, new Uint8Array(100));
+    a.send(rpc);
+    b.process();
+    expect(b.forwarded.map(toHex)).toContain(toHex(rpc));
+    // The budget refills over time.
+    const before = core.stats.forwardedDataPackets;
+    clock.advance(1000);
+    a.send(buildPacket(11, 22, PacketType.Data, new Uint8Array(1200)));
+    expect(core.stats.forwardedDataPackets).toBe(before + 1);
+  });
+});
+
+describe("relayConfigFromEnv", () => {
+  it("keeps data forwarding off by default and parses the options", () => {
+    expect(relayConfigFromEnv({ NETWORK_NAME: "n" })).toMatchObject({ forwardData: false, dataBytesPerSecond: 1024 * 1024 });
+    expect(relayConfigFromEnv({ NETWORK_NAME: "n", FORWARD_DATA: "true", DATA_BYTES_PER_SECOND: "0" })).toMatchObject({
+      forwardData: true,
+      dataBytesPerSecond: 0,
+    });
+    expect(relayConfigFromEnv({ NETWORK_NAME: "n", FORWARD_DATA: " Off " }).forwardData).toBe(false);
+    expect(() => relayConfigFromEnv({ NETWORK_NAME: "n", FORWARD_DATA: "maybe" })).toThrow(/FORWARD_DATA/);
+    expect(() => relayConfigFromEnv({ NETWORK_NAME: "n", DATA_BYTES_PER_SECOND: "-1" })).toThrow(/DATA_BYTES_PER_SECOND/);
   });
 });
