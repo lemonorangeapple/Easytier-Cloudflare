@@ -20,5 +20,18 @@
     "typescript": "^5.9.3",
     "vitest": "^5.1.2",
     "wrangler": "^4.171.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "NETWORK_NAME": {
+        "description": "要服务的 EasyTier 网络名，即客户端的 `--network-name`。"
+      },
+      "NETWORK_SECRET": {
+        "description": "网络密钥，即客户端的 `--network-secret`。只有密钥正确的节点能接入；留空则不校验。"
+      },
+      "RELAY": {
+        "description": "承载中继的 Durable Object，自动创建，无需修改。"
+      }
+    }
   }
 }

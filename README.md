@@ -41,37 +41,58 @@
 
 ## 部署
 
-需要 Node.js 22+ 和一个 Cloudflare 账号。免费套餐就能用 SQLite 版 Durable Object。
+需要一个 Cloudflare 账号，免费套餐就能用 SQLite 版 Durable Object。三种方式任选其一，前两种**只用浏览器**，不需要在本地装任何东西。
+
+### 方式一：一键部署按钮（只用网页，推荐）
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/lemonorangeapple/Easytier-Cloudflare)
+
+1. 点上面的按钮，登录 Cloudflare，并按提示授权 GitHub（或 GitLab）。Cloudflare 会把本仓库复制一份到你的账号下，然后自动构建、部署 Worker，Durable Object 也会自动创建。
+2. 设置页会列出 `NETWORK_NAME`、`NETWORK_SECRET`（来自 `.dev.vars.example`，作为 Secret 保存），填上你的网络名和密钥。如果设置页没让你填，部署完成后到控制台补上，见下面的[在控制台修改设置](#在控制台修改设置)。
+3. 绑定域名：Worker 页面 → **Settings → Domains & Routes → Add → Custom domain**，填一个托管在 Cloudflare 上的域名，例如 `relay.example.com`。`*.workers.dev` 在中国大陆基本无法访问。
+4. 浏览器打开 `https://relay.example.com/`。能看到网络名和客户端命令，就说明部署成功了；如果显示"中继尚未配置"，说明 `NETWORK_NAME` 还没设置。
+
+之后你仓库里的代码每次有提交，Cloudflare 都会自动重新部署。在控制台里设置的变量和 Secret 不会被重新部署覆盖。
+
+### 方式二：在控制台导入 GitHub 仓库（只用网页）
+
+1. 在 GitHub 网页上 **Fork** 本仓库。
+2. Cloudflare 控制台 → **Workers & Pages → Create → Import a repository**，选你 fork 出来的仓库。
+3. 项目名（Worker 名）必须是 `easytier-relay`，要和 `wrangler.jsonc` 里的 `name` 一致，否则构建会失败。构建命令留空，部署命令保持默认的 `npx wrangler deploy`，然后点 **Save and Deploy**。
+4. 按下面的[在控制台修改设置](#在控制台修改设置)添加 `NETWORK_NAME` 等变量，再按方式一的第 3、4 步绑定域名并检查。
+
+### 方式三：命令行
+
+需要 Node.js 22+：
 
 ```sh
 npm install
 npx wrangler login
+npm run deploy
 ```
 
-编辑 `wrangler.jsonc` 里的 `vars`：
+然后在控制台修改设置，或者用 `npx wrangler secret put NETWORK_NAME` 这类命令设置。
+
+### 在控制台修改设置
+
+Worker 页面 → **Settings → Variables and Secrets → Add**。类型选 **Text** 或 **Secret** 都可以，密钥类建议选 Secret。保存（Deploy）后立即生效，正在连接的节点会断开重连。
 
 | 变量 | 说明 |
 |---|---|
 | `NETWORK_NAME` | **必填**。要服务的 EasyTier 网络名（即 `--network-name`） |
-| `NETWORK_SECRET_DIGEST` | 可选（推荐）。只放行密钥正确的节点。在本地运行 `npm run digest -- <网络名> <网络密钥>` 生成，Cloudflare 上不保存明文密钥 |
-| `NETWORK_SECRET` | 可选，`NETWORK_SECRET_DIGEST` 的替代：直接填明文密钥（`npx wrangler secret put NETWORK_SECRET`） |
+| `NETWORK_SECRET` | 可选（推荐，选 Secret 类型）。网络密钥，即 `--network-secret`。只放行密钥正确的节点 |
+| `NETWORK_SECRET_DIGEST` | 可选，`NETWORK_SECRET` 的替代：只填密钥摘要，Cloudflare 上不保存明文密钥。在本地运行 `npm run digest -- <网络名> <网络密钥>` 生成 |
+| `STATUS_TOKEN` | 可选（选 Secret 类型）。设置后可以用 `GET /status`（Bearer 鉴权）查看节点列表 |
 | `RELAY_HOSTNAME` | 可选。在 `easytier-cli peer` 中显示的名字 |
-| `MAX_CONNECTIONS` | 最大 WebSocket 连接数，默认 64 |
-| `CONTROL_BYTES_PER_SECOND` | 每个连接可转发的控制流量上限，默认 64 KiB/s |
-| `FORWARD_DATA` | 是否转发用户数据，默认 `false`。见下方[数据转发](#数据转发可选) |
-| `DATA_BYTES_PER_SECOND` | 开启数据转发时，每个连接可转发的数据流量上限，默认 1 MiB/s（1048576）；`0` 表示不限 |
 | `WS_PATH` | 可选。只在这个路径上接受 WebSocket，例如 `/et` |
-| `STATUS_TOKEN` | 可选，用 `wrangler secret put` 设置。设置后可以用 `GET /status`（Bearer 鉴权）查看节点列表 |
+| `MAX_CONNECTIONS` | 最大 WebSocket 连接数，默认 64 |
+| `CONTROL_BYTES_PER_SECOND` | 每个连接可转发的控制流量上限，默认 65536（64 KiB/s） |
+| `FORWARD_DATA` | 是否转发用户数据，默认 `false`。见下方[数据转发](#数据转发可选) |
+| `DATA_BYTES_PER_SECOND` | 开启数据转发时，每个连接可转发的数据流量上限，默认 1048576（1 MiB/s）；`0` 表示不限 |
 
-如果两个摘要变量都不设，同名网络的任何节点都可以接入。
-
-部署：
-
-```sh
-npm run deploy
-```
-
-`*.workers.dev` 在中国大陆基本无法访问，建议在 Cloudflare 控制台给 Worker 绑定自己的域名（Custom Domain）。
+- 如果 `NETWORK_SECRET` 和 `NETWORK_SECRET_DIGEST` 都不设，同名网络的任何节点都可以接入。
+- `wrangler.jsonc` 里**故意没有** `vars`，并设置了 `keep_vars: true`。如果把变量写进 `vars`，每次部署都会覆盖控制台里的值，还会删掉同名的 Secret。
+- 本地开发时，变量写在 `.dev.vars` 里（参考 `.dev.vars.example`）。
 
 ### 用 Cloudflare Pages 接入（可选）
 
@@ -79,13 +100,17 @@ Pages 不能自己定义 Durable Object，所以**上面的 Worker 仍然要部�
 - `pages/functions/[[path]].ts` 把 WebSocket 升级、`/health`、`/status` 交给 Worker 里的 Durable Object（通过 `script_name` 绑定）；
 - 其他请求返回 `pages/public/` 里的说明页。
 
+只用网页：Cloudflare 控制台 → **Workers & Pages → Create → Pages → Connect to Git**，选同一个仓库。**Root directory** 填 `pages`，构建命令留空，**Build output directory** 填 `public`。Pages 会读取 `pages/wrangler.jsonc` 里的 Durable Object 绑定。
+
+命令行：
+
 ```sh
-npm run deploy          # 1. 先部署 Worker（中继本体，变量都配在这里）
+npm run deploy          # 1. 先部署 Worker（中继本体）
 npm run pages:deploy    # 2. 再部署 Pages 项目；第一次运行会提示创建项目 easytier-relay-pages
 ```
 
-- 网络名、密钥摘要、`STATUS_TOKEN` 等变量都配在 **Worker** 上（`wrangler.jsonc` / `wrangler secret put`）。Pages 上只有 `WS_PATH`，在 `pages/wrangler.jsonc` 里设置。
-- 如果改了 Worker 的名字，要同步修改 `pages/wrangler.jsonc` 里的 `script_name`。
+- 网络名、密钥等变量都配在 **Worker** 上。Pages 上只有 `WS_PATH`，在 `pages/wrangler.jsonc` 里设置。
+- 如果 Worker 不叫 `easytier-relay`（例如在一键部署时改了名字），要在 GitHub 网页上同步修改 `pages/wrangler.jsonc` 里的 `script_name`。
 - `*.pages.dev` 在中国大陆同样可能无法访问，建议给 Pages 项目绑定自定义域名。之后客户端用 `-p wss://<Pages 域名>/` 连接。
 - 两种入口连的是同一个 Durable Object，可以同时使用。
 
@@ -111,7 +136,7 @@ curl -H "Authorization: Bearer $STATUS_TOKEN" https://relay.example.com/status
 
 ## 数据转发（可选）
 
-在 Worker 的变量里设置 `FORWARD_DATA` 为 `"true"` 并重新部署后：
+在控制台给 Worker 添加变量 `FORWARD_DATA`，值为 `true`。保存后：
 - 中继在路由信息里不再声明 `avoid_relay_data`，节点打洞失败时会把数据交给中继转发；能直连的节点仍然优先走 P2P。
 - 数据包按目标 peer id 原样转发。节点之间的数据由网络密钥加密，中继不需要密钥，也看不到明文。
 - 每个连接的数据流量受 `DATA_BYTES_PER_SECOND` 限制，和控制流量的限额互不影响。`/status` 中的 `forwardedDataPackets` / `forwardedDataBytes` 是转发计数。

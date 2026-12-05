@@ -188,8 +188,41 @@ export class EasyTierRelay extends DurableObject<Env> {
   }
 }
 
+/** Plain-text page at GET / so a dashboard-only deployment can be checked in a browser. */
+function infoPage(request: Request, env: Env): Response {
+  const headers = { "Content-Type": "text/plain; charset=utf-8" };
+  let config;
+  try {
+    config = relayConfigFromEnv(env);
+  } catch (e) {
+    return new Response(
+      `EasyTier relay: not configured (${(e as Error).message}).\n` +
+        "中继尚未配置：请在 Cloudflare 控制台的 Worker > Settings > Variables and Secrets 中设置 NETWORK_NAME 等变量。\n",
+      { status: 503, headers },
+    );
+  }
+  const url = new URL(request.url);
+  const scheme = url.protocol === "https:" ? "wss" : "ws";
+  const path = env.WS_PATH?.trim() || "/";
+  const lines = [
+    "EasyTier relay (Cloudflare Workers)",
+    "",
+    `network:       ${config.networkName}`,
+    `secret check:  ${config.expectedSecretDigest ? "on" : "off (any peer of this network may join)"}`,
+    `data forward:  ${config.forwardData ? "on" : "off (control plane only, peers must connect P2P)"}`,
+    "",
+    "client:",
+    `  easytier-core --network-name ${config.networkName} --network-secret <secret> -p ${scheme}://${url.host}${path}`,
+    "",
+  ];
+  return new Response(lines.join("\n"), { headers });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    return (await routeToRelay(request, env)) ?? new Response("EasyTier relay (WebSocket only)\n", { status: 404 });
+    const relayed = routeToRelay(request, env);
+    if (relayed) return relayed;
+    if (request.method === "GET" && new URL(request.url).pathname === "/") return infoPage(request, env);
+    return new Response("Not found\n", { status: 404 });
   },
 } satisfies ExportedHandler<Env>;

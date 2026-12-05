@@ -1,6 +1,7 @@
-# Copy to .dev.vars for `npm run dev`
+# Settings the Worker needs. With the "Deploy to Cloudflare" button these are
+# created as Worker secrets; you can change them later in the dashboard
+# (Worker > Settings > Variables and Secrets). For `npm run dev`, copy this
+# file to .dev.vars. The full list of settings is in wrangler.jsonc.
 NETWORK_NAME=my-network
-# NETWORK_SECRET=change-me
+NETWORK_SECRET=change-me
 # STATUS_TOKEN=change-me
-# FORWARD_DATA=true
-# DATA_BYTES_PER_SECOND=1048576

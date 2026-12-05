@@ -3,25 +3,24 @@
   "name": "easytier-relay",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
-  "vars": {
-    // The single EasyTier network served by this relay (`--network-name`).
-    "NETWORK_NAME": "my-network",
-    // Optional. Only peers presenting this secret digest are admitted.
-    // Generate it locally with: npm run digest -- <network-name> <network-secret>
-    "NETWORK_SECRET_DIGEST": "",
-    // Optional. Hostname shown to peers.
-    "RELAY_HOSTNAME": "",
-    "MAX_CONNECTIONS": "64",
-    "CONTROL_BYTES_PER_SECOND": "65536",
-    // "true": forward user traffic between peers whose P2P connection fails.
-    // Off by default; read the README (Cloudflare terms, cost) before enabling.
-    "FORWARD_DATA": "false",
-    // Per-connection limit for forwarded user traffic; "0" = unlimited.
-    "DATA_BYTES_PER_SECOND": "1048576",
-    // Optional. Restrict WebSocket upgrades to this path, e.g. "/et".
-    "WS_PATH": ""
-    // STATUS_TOKEN: set with `npx wrangler secret put STATUS_TOKEN` to enable GET /status.
-  },
+  // Settings live in the Cloudflare dashboard (Worker > Settings > Variables
+  // and Secrets), not here: values declared under "vars" would overwrite the
+  // dashboard ones, and delete secrets of the same name, on every deploy,
+  // including the automatic rebuilds of a Git-connected Worker.
+  //
+  //   NETWORK_NAME              required: the EasyTier network to serve (`--network-name`)
+  //   NETWORK_SECRET            optional (as Secret): only admit peers with this network secret
+  //   NETWORK_SECRET_DIGEST     optional: alternative to NETWORK_SECRET, from `npm run digest -- <name> <secret>`
+  //   STATUS_TOKEN              optional (as Secret): enables GET /status with `Authorization: Bearer <token>`
+  //   RELAY_HOSTNAME            optional: name shown in `easytier-cli peer`
+  //   WS_PATH                   optional: only accept WebSockets on this path, e.g. /et
+  //   MAX_CONNECTIONS           default 64
+  //   CONTROL_BYTES_PER_SECOND  default 65536
+  //   FORWARD_DATA              default false; read the README (Cloudflare terms, cost) before enabling
+  //   DATA_BYTES_PER_SECOND     default 1048576; 0 = unlimited
+  //
+  // For local development put them in .dev.vars (see .dev.vars.example).
+  "keep_vars": true,
   "durable_objects": {
     "bindings": [{ "name": "RELAY", "class_name": "EasyTierRelay" }]
   },
