@@ -4,6 +4,7 @@
   "private": true,
   "description": "EasyTier public relay (control plane only) running on Cloudflare Workers + Durable Objects",
   "type": "module",
+  "license": "LGPL-3.0-only",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",

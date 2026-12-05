@@ -128,4 +128,4 @@ RELAY_URL=ws://127.0.0.1:8787/ RELAY_NETWORK=my-network RELAY_SECRET=xxx npx vit
 
 ## License
 
-尚未选定。本项目按 EasyTier（LGPL-3.0）的源码移植协议逻辑，建议沿用 LGPL-3.0。
+[LGPL-3.0](LICENSE)，与上游 EasyTier 保持一致（本项目的协议逻辑移植自 EasyTier 源码）。
