@@ -4,7 +4,7 @@
 
 这个中继只帮节点**互相发现、交换打洞信令**，**不转发任何用户流量**。节点之间的数据必须走 P2P 直连。
 
-> AI 搓的小项目。协议按 EasyTier 2.7.1 源码移植，目前只用模拟客户端和 Workers 本地运行时（`wrangler dev`）测试过，还没有接入真实的 `easytier-core` 客户端验证。
+> AI 搓的小项目。协议按 EasyTier 2.7.1 源码移植。已在 Workers 本地运行时（`wrangler dev` / `wrangler pages dev`）上用官方 `easytier-core` 2.7.1 做过冒烟测试：多个节点经中继互相发现并建立 P2P 直连，错误密钥会被拒绝。还没有在线上 Cloudflare 环境长期运行过。
 
 ## 它做什么
 
@@ -136,6 +136,10 @@ cp .dev.vars.example .dev.vars && npm run dev    # 本地 workerd 运行时
 
 # 本地调试 Pages 入口：先在另一个终端运行 npm run dev，再运行
 npm run pages:dev     # 监听 8788，请求转发到 8787 上的 Worker
+
+# 用真实 easytier-core 连本地中继时要加 --bind-device false，
+# 否则它会把套接字绑定到物理网卡，连不上 127.0.0.1
+easytier-core --network-name office --network-secret hunter2 --no-tun --bind-device false -p ws://127.0.0.1:8787/
 
 # 对本地或线上中继跑端到端测试（真实 WebSocket）
 RELAY_URL=ws://127.0.0.1:8787/ RELAY_NETWORK=my-network RELAY_SECRET=xxx npx vitest run test/e2e.test.ts
